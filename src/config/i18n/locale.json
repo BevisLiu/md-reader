@@ -91,6 +91,13 @@
     "account_save": "Save",
     "account_local_hint": "Local profile only, no cloud sync.",
     "about_homepage": "Homepage",
+    "label_export-pdf": "Export folder as PDF",
+    "pdf_toc_title": "Contents",
+    "pdf_exporting": "Generating PDF…",
+    "pdf_no_files": "No Markdown files in this folder.",
+    "pdf_local_only": "PDF export only works for local file:// folders.",
+    "pdf_read_error": "Cannot read the folder. Enable \"allow access to file URLs\" in the extension details.",
+    "pdf_files_count": "files",
     "warning_message": "Open the details page of extension \"md-reader\" and active \"allow access to file URLs\"."
   },
   "zh-CN": {
@@ -175,6 +182,13 @@
     "account_save": "保存",
     "account_local_hint": "仅本地资料，无云端同步。",
     "about_homepage": "主页",
+    "label_export-pdf": "导出文件夹为 PDF",
+    "pdf_toc_title": "目录",
+    "pdf_exporting": "正在生成 PDF…",
+    "pdf_no_files": "当前文件夹没有 Markdown 文件。",
+    "pdf_local_only": "导出 PDF 仅支持本地 file:// 文件夹。",
+    "pdf_read_error": "无法读取文件夹，请在扩展详情中开启“允许访问文件网址”。",
+    "pdf_files_count": "个文件",
     "warning_message": "请在 “md-reader” 扩展程序的 “详情” 中开启 “允许访问文件网址” 权限。"
   },
   "zh-TW": {

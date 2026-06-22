@@ -3,8 +3,10 @@ import Event from '@/core/event'
 import storage from '@/core/storage'
 import Ele, { svg } from '@/core/ele'
 import { initPlugins } from '@/plugins'
+import { renderGraphviz } from '@/plugins/graphviz-renderer'
 import lifecycle from '@/core/lifecycle'
 import className from '@/config/class-name'
+import i18n from '@/config/i18n'
 import type { Theme } from '@/config/page-themes'
 import { getDefaultData, type Data } from '@/core/data'
 import { mdRender, type MdOptions } from '@/core/markdown'
@@ -26,10 +28,20 @@ import goTopIcon from '@/images/icon_go_top.svg'
 import folderIcon from '@/images/icon_folder.svg'
 import outlineIcon from '@/images/icon_outline.svg'
 import searchIcon from '@/images/icon_search.svg'
+import pdfIcon from '@/images/icon_pdf.svg'
 import '@/style/index.less'
+
+function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
 
 function main(data: Data) {
   const configData = getDefaultData(data)
+  const localize = i18n(configData.language)
   const actions = {
     reload() {
       window.location.reload()
@@ -81,12 +93,20 @@ function main(data: Data) {
     actions[action]?.(value, oldValue)
   })
 
+  // Reveal the page (which content.css hides pre-render to avoid the reload
+  // flash); always mark ready so non-rendered pages still show their content.
+  function markReady() {
+    document.documentElement.dataset.mdReaderReady = ''
+  }
+
   if (!configData.enable || !CONTENT_TYPES.includes(document.contentType)) {
+    markReady()
     return
   }
 
   // ".txt" files are only rendered as Markdown when the option is enabled.
   if (/\.txt$/i.test(window.location.pathname) && !configData.renderTxt) {
+    markReady()
     return
   }
 
@@ -181,10 +201,19 @@ function main(data: Data) {
     { className: className.SIDE_TAB, title: 'Search' },
     svg(searchIcon),
   )
+  const exportBtn = new Ele<HTMLElement>(
+    'button',
+    {
+      className: `${className.SIDE_TAB} ${className.EXPORT_BTN}`,
+      title: localize('label_export-pdf'),
+    },
+    svg(pdfIcon),
+  )
+  exportBtn.on('click', () => exportPdf())
   const sideToolbar = new Ele<HTMLElement>(
     'div',
     { className: className.SIDE_TOOLBAR },
-    [filesTabBtn, outlineTabBtn, searchTabBtn],
+    [filesTabBtn, outlineTabBtn, searchTabBtn, exportBtn],
   )
 
   const searchInput = new Ele<HTMLInputElement>('input', {
@@ -397,6 +426,7 @@ function main(data: Data) {
   /* mount elements */
   lifecycle.mount([buttonWrap, mdBody, mdSide])
   updateAnchorPosition()
+  markReady()
 
   darkMediaQuery.addEventListener('change', (e: MediaQueryListEvent) => {
     if (configData.pageTheme === 'auto') {
@@ -678,6 +708,197 @@ function main(data: Data) {
     } catch {
       return raw.replace(/\\(.)/g, '$1')
     }
+  }
+
+  /* ---- export the whole folder as a single PDF (preview format, with TOC) ---- */
+  let exporting = false
+  let pdfOverlay: Ele<HTMLElement> | null = null
+
+  function showPdfOverlay(text: string) {
+    pdfOverlay = new Ele<HTMLElement>('div', {
+      className: className.PDF_OVERLAY,
+    })
+    pdfOverlay.textContent = text
+    document.body.appendChild(pdfOverlay.ele)
+  }
+  function updatePdfOverlay(text: string) {
+    pdfOverlay && (pdfOverlay.textContent = text)
+  }
+  function hidePdfOverlay() {
+    pdfOverlay && pdfOverlay.remove()
+    pdfOverlay = null
+  }
+
+  async function exportPdf() {
+    if (exporting) return
+    const url = window.location.href
+    if (!url.startsWith('file://')) {
+      alert(localize('pdf_local_only'))
+      return
+    }
+    const dirUrl = url.slice(0, url.lastIndexOf('/') + 1)
+
+    exporting = true
+    showPdfOverlay(localize('pdf_exporting'))
+    try {
+      const dirRes = await fetchViaBackground(dirUrl)
+      if (!dirRes.ok || !dirRes.text) {
+        hidePdfOverlay()
+        alert(localize('pdf_read_error'))
+        return
+      }
+      const files = parseDirListing(dirRes.text).filter(
+        f => !f.isDir && MD_FILE_REGEX.test(f.name),
+      )
+      if (!files.length) {
+        hidePdfOverlay()
+        alert(localize('pdf_no_files'))
+        return
+      }
+
+      // fetch every file in parallel, keep order
+      const texts = await Promise.all(
+        files.map(async (f, i) => {
+          const r = await fetchViaBackground(dirUrl + f.href)
+          updatePdfOverlay(
+            `${localize('pdf_exporting')} ${i + 1}/${files.length}`,
+          )
+          return r.ok && r.text != null ? r.text : ''
+        }),
+      )
+
+      const enabled = configData.pluginsEnabled !== false
+      const sections = files.map((f, i) => ({
+        name: f.name,
+        html: mdRender(texts[i], {
+          theme: 'light', // export is always light for print readability
+          plugins: enabled ? configData.mdPlugins : [],
+          breaks: enabled ? !!configData.breaks : false,
+          linkify: enabled ? configData.linkify !== false : false,
+          typographer: enabled ? configData.typographer !== false : false,
+          metadata: !!configData.metadata,
+          linkifyConfig: configData.linkifyConfig,
+          tocConfig: configData.tocConfig,
+          katexConfig: configData.katexConfig,
+          mermaidConfig: configData.mermaidConfig,
+        }),
+      }))
+
+      // remove any leftover export tree from a previous run
+      document
+        .querySelectorAll(`.${className.PDF_ROOT}`)
+        .forEach(el => el.remove())
+
+      const pdfRoot = buildPdfRoot(dirUrl, sections)
+      document.body.appendChild(pdfRoot.ele)
+      document.body.classList.add('md-reader-printing')
+
+      await renderGraphviz(pdfRoot.ele)
+      await new Promise(r => setTimeout(r, 50))
+
+      const cleanup = () => {
+        pdfRoot.remove()
+        document.body.classList.remove('md-reader-printing')
+      }
+      window.addEventListener('afterprint', cleanup, { once: true })
+
+      hidePdfOverlay()
+      window.print()
+    } catch (err) {
+      console.error(err)
+      hidePdfOverlay()
+      alert(localize('pdf_read_error'))
+    } finally {
+      exporting = false
+    }
+  }
+
+  function buildPdfRoot(
+    dirUrl: string,
+    sections: { name: string; html: string }[],
+  ): Ele<HTMLElement> {
+    const parts = dirUrl.replace(/\/$/, '').split('/')
+    const folderName = decodeURIComponent(parts[parts.length - 1] || 'Markdown')
+
+    const pdfRoot = new Ele<HTMLElement>('div', {
+      className: className.PDF_ROOT,
+    })
+
+    // cover
+    const cover = new Ele<HTMLElement>('div', {
+      className: className.PDF_COVER,
+    })
+    cover.innerHTML =
+      `<h1>${escapeHtml(folderName)}</h1>` +
+      `<p>${sections.length} ${escapeHtml(localize('pdf_files_count'))}</p>`
+    pdfRoot.append(cover)
+
+    // build file sections + collect TOC entries
+    const fileFrag = new Ele<DocumentFragment>('#document-fragment')
+    const tocEntries: {
+      name: string
+      fileId: string
+      heads: { level: number; text: string; id: string }[]
+    }[] = []
+
+    sections.forEach((s, i) => {
+      const fileId = `pdf-file-${i}`
+      const contentEl = new Ele<HTMLElement>('div', {
+        className: className.MD_CONTENT,
+      })
+      contentEl.innerHTML = s.html
+
+      const heads: { level: number; text: string; id: string }[] = []
+      contentEl.queryAll('h1, h2, h3').forEach((h, n) => {
+        const id = `pdf-${i}-${n}`
+        h.setAttribute('id', id)
+        heads.push({
+          level: Number(h.tagName.slice(1)),
+          text: String(h.textContent).trim(),
+          id,
+        })
+      })
+
+      const title = new Ele<HTMLElement>('h1', {
+        className: className.PDF_FILE_TITLE,
+        id: fileId,
+      })
+      title.textContent = s.name
+      const section = new Ele<HTMLElement>(
+        'section',
+        { className: className.PDF_FILE },
+        [title, contentEl],
+      )
+      fileFrag.append(section.ele)
+      tocEntries.push({ name: s.name, fileId, heads })
+    })
+
+    // table of contents
+    const toc = new Ele<HTMLElement>('nav', { className: className.PDF_TOC })
+    let html = `<h1 class="${className.PDF_TOC}-title">${escapeHtml(
+      localize('pdf_toc_title'),
+    )}</h1><ul>`
+    tocEntries.forEach((entry, i) => {
+      html += `<li><a href="#${entry.fileId}">${i + 1}. ${escapeHtml(
+        entry.name,
+      )}</a>`
+      if (entry.heads.length) {
+        html += '<ul>'
+        entry.heads.forEach(h => {
+          html += `<li class="lvl-${h.level}"><a href="#${h.id}">${escapeHtml(
+            h.text,
+          )}</a></li>`
+        })
+        html += '</ul>'
+      }
+      html += '</li>'
+    })
+    html += '</ul>'
+    toc.innerHTML = html
+    pdfRoot.append(toc)
+
+    pdfRoot.append(fileFrag)
+    return pdfRoot
   }
 
   function getDecodeContent(content: string): string {

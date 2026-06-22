@@ -34,4 +34,13 @@ export default {
   SIDE_FOLDED: p`side-folded`,
   SIDE_RESIZER: p`side-resizer`,
   METADATA: p`metadata`,
+
+  // PDF export
+  PDF_ROOT: p`pdf-root`,
+  PDF_COVER: p`pdf-cover`,
+  PDF_TOC: p`pdf-toc`,
+  PDF_FILE: p`pdf-file`,
+  PDF_FILE_TITLE: p`pdf-file-title`,
+  PDF_OVERLAY: p`pdf-overlay`,
+  EXPORT_BTN: p`side-export`,
 }
