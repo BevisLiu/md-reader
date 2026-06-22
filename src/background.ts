@@ -21,6 +21,12 @@ async function messageHandler(
     case 'fetch':
       fetchData(sender.url).then(callback)
       break
+    case 'fetchDir':
+      fetch(data.url)
+        .then(res => res.text())
+        .then(text => callback?.({ ok: true, text }))
+        .catch(err => callback?.({ ok: false, error: String(err) }))
+      break
   }
 }
 
@@ -51,6 +57,31 @@ const actionMap = {
   mdPlugins: 'updateMdPlugins',
   pageTheme: 'updatePageTheme',
   hiddenSide: 'toggleSide',
+  renderTxt: 'reload',
+
+  // markdown options & plugin sub-configs -> re-render content
+  breaks: 'updateMdPlugins',
+  linkify: 'updateMdPlugins',
+  typographer: 'updateMdPlugins',
+  metadata: 'updateMdPlugins',
+  pluginsEnabled: 'updateMdPlugins',
+  linkifyConfig: 'updateMdPlugins',
+  tocConfig: 'updateMdPlugins',
+  katexConfig: 'updateMdPlugins',
+  mermaidConfig: 'updateMdPlugins',
+
+  // appearance
+  fontSize: 'updateAppearance',
+  fontFamily: 'updateAppearance',
+  codeWrap: 'updateAppearance',
+  codeThemeLight: 'updateAppearance',
+  codeThemeDark: 'updateAppearance',
+
+  // settings & sidebar
+  outlineFold: 'toggleOutlineFold',
+  renderFolderPath: 'updateFolderPath',
+  sideTab: 'switchSideTab',
+  sideWidth: 'updateSideWidth',
 }
 
 function updatePage(key: keyof typeof actionMap, value?: any) {

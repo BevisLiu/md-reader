@@ -47,8 +47,6 @@
   --color-scrollbar-thumb-hover: fade(#000, 35%);
   --color-modal-bg: rgba(255, 255, 255, 0.6);
   --opacity-img: 1;
-  .hljs-light();
-  .highlight();
 }
 
 .dark() {
@@ -97,8 +95,6 @@
   --color-scrollbar-thumb-hover: fade(#fff, 35%);
   --color-modal-bg: rgba(0, 0, 0, 0.4);
   --opacity-img: 0.8;
-  .hljs-dark();
-  .highlight();
 }
 
 :root {
@@ -119,6 +115,25 @@
     &[data-md-reader-theme='dark'] {
       color-scheme: dark;
     }
+  }
+}
+
+/* Code-block highlight theme, independent of the page light/dark theme. */
+:root[data-md-reader-code-scheme='light'] {
+  .hljs-light();
+  .highlight();
+}
+:root[data-md-reader-code-scheme='dark'] {
+  .hljs-dark();
+  .highlight();
+}
+/* Fallback before JS applies the attribute: follow the system scheme. */
+:root:not([data-md-reader-code-scheme]) {
+  .hljs-light();
+  .highlight();
+  @media (prefers-color-scheme: dark) {
+    .hljs-dark();
+    .highlight();
   }
 }
 

@@ -29,16 +29,35 @@ const PLUGINS: Plugins = {
   Sup: [mSup],
   Ins: [mIns],
   Abbr: [mAbbr],
-  Katex: [mKatex],
-  Mermaid: ({ theme }) => [
-    mMermaid,
-    { theme: theme === 'dark' ? 'dark' : 'default', themeVariables: undefined },
+  Katex: ({ katexConfig }) => [
+    mKatex,
+    { throwOnError: katexConfig ? !!katexConfig.throwOnError : false },
   ],
+  Mermaid: ({ theme, mermaidConfig }) => {
+    let mTheme = mermaidConfig?.theme ?? 'auto'
+    if (mTheme === 'auto') {
+      mTheme = theme === 'dark' ? 'dark' : 'default'
+    }
+    return [mMermaid, { theme: mTheme, themeVariables: undefined }]
+  },
   Mark: [mMark],
   Deflist: [mDeflist],
   Footnote: [mFootnote],
   TaskLists: [mTaskLists],
-  TOC: [mToc],
+  MultimdTable: [
+    mMultimdTable,
+    { multiline: true, rowspan: true, headerless: true },
+  ],
+  TOC: ({ tocConfig }) => {
+    const min = tocConfig?.minLevel ?? 1
+    const max = tocConfig?.maxLevel ?? 6
+    const includeLevel: number[] = []
+    for (let i = min; i <= max; i++) includeLevel.push(i)
+    return [
+      mToc,
+      { includeLevel: includeLevel.length ? includeLevel : [1, 2, 3, 4, 5, 6] },
+    ]
+  },
   Alert: [mAlert],
 }
 
@@ -46,9 +65,22 @@ export interface MdOptions {
   [key: string]: any
   config?: MarkdownIt.Options
   plugins?: Array<string>
+  breaks?: boolean
+  linkify?: boolean
+  typographer?: boolean
+  metadata?: boolean
+  linkifyConfig?: { fuzzyLink: boolean; fuzzyEmail: boolean }
 }
 
-function initRender({ config = {}, plugins = [...MD_PLUGINS] }: MdOptions) {
+function initRender(options: MdOptions) {
+  const {
+    config = {},
+    plugins = [...MD_PLUGINS],
+    breaks = false,
+    linkify = true,
+    typographer = true,
+    linkifyConfig,
+  } = options
   const copyButton = new Ele<HTMLElement>(
     'button',
     {
@@ -63,10 +95,10 @@ function initRender({ config = {}, plugins = [...MD_PLUGINS] }: MdOptions) {
 
   const md = new MarkdownIt({
     html: true,
-    breaks: false,
-    linkify: true,
+    breaks,
+    linkify,
     xhtmlOut: true,
-    typographer: true,
+    typographer,
     highlight(str: string, language: string) {
       if (language && hljs.getLanguage(language)) {
         try {
@@ -85,15 +117,18 @@ function initRender({ config = {}, plugins = [...MD_PLUGINS] }: MdOptions) {
   })
 
   // parse email
-  md.linkify.set({ fuzzyEmail: true })
-  // builtin plugins
-  md.use(mMultimdTable)
+  if (linkify) {
+    md.linkify.set({
+      fuzzyLink: linkifyConfig ? linkifyConfig.fuzzyLink : true,
+      fuzzyEmail: linkifyConfig ? linkifyConfig.fuzzyEmail : true,
+    })
+  }
 
   // custom plugins
   plugins.forEach(name => {
     let plugin = PLUGINS[name]
     if (typeof plugin === 'function') {
-      plugin = plugin(arguments[0])
+      plugin = plugin(options)
     }
     plugin && md.use(plugin[0], ...plugin.slice(1))
   })
@@ -108,9 +143,39 @@ function initRender({ config = {}, plugins = [...MD_PLUGINS] }: MdOptions) {
 }
 
 // identify & filter frontmatter
-function removeFrontmatter(content: string): string {
-  const frontmatterRegex = /^---[\s\S]+?---\n/
-  return content.replace(frontmatterRegex, '')
+const frontmatterRegex = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*\n?/
+
+function splitFrontmatter(content: string): {
+  frontmatter: string | null
+  body: string
+} {
+  const match = content.match(frontmatterRegex)
+  if (match) {
+    return { frontmatter: match[1], body: content.slice(match[0].length) }
+  }
+  return { frontmatter: null, body: content }
+}
+
+// Render a YAML-subset frontmatter block into a definition list.
+function renderMetadata(frontmatter: string): string {
+  const rows = frontmatter
+    .split('\n')
+    .map(line => line.replace(/\s+$/, ''))
+    .filter(line => line && !/^\s*#/.test(line))
+    .map(line => {
+      const idx = line.indexOf(':')
+      if (idx === -1) return null
+      const key = line.slice(0, idx).trim()
+      let value = line.slice(idx + 1).trim()
+      // strip surrounding quotes
+      value = value.replace(/^['"]|['"]$/g, '')
+      if (!key) return null
+      return `<dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd>`
+    })
+    .filter(Boolean)
+    .join('')
+  if (!rows) return ''
+  return `<dl class="${className.PREFIX}metadata">${rows}</dl>`
 }
 
 interface MdRender {
@@ -121,9 +186,12 @@ export const mdRender: MdRender = (code, options): string => {
   if (!mdRender.md || options) {
     mdRender.md = initRender(options)
   }
-  // filter frontmatter
-  const filteredCode = removeFrontmatter(code)
-  return mdRender.md.render(filteredCode)
+  const { frontmatter, body } = splitFrontmatter(code)
+  let html = mdRender.md.render(body)
+  if (options && options.metadata && frontmatter) {
+    html = renderMetadata(frontmatter) + html
+  }
+  return html
 }
 
 export default initRender

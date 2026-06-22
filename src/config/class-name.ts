@@ -18,4 +18,20 @@ export default {
   SIDE_EXPANDED: 'side-expanded',
   MODAL: p`modal`,
   ZOOM_IMAGE: p`zoom-image`,
+
+  // sidebar (directory) toolbar
+  SIDE_TOOLBAR: p`side-toolbar`,
+  SIDE_TAB: p`side-tab`,
+  SIDE_TAB_ACTIVE: p`side-tab--active`,
+  SIDE_SEARCH: p`side-search`,
+  SIDE_SEARCH_INPUT: p`side-search-input`,
+  SIDE_PANEL: p`side-panel`,
+  SIDE_LIST: p`side-list`,
+  SIDE_FILES: p`side-files`,
+  SIDE_FILE_ACTIVE: p`side-file--active`,
+  SIDE_EMPTY: p`side-empty`,
+  SIDE_FOLDABLE: p`side-foldable`,
+  SIDE_FOLDED: p`side-folded`,
+  SIDE_RESIZER: p`side-resizer`,
+  METADATA: p`metadata`,
 }

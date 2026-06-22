@@ -10,6 +10,7 @@ export default [
   'Abbr',
   'Deflist',
   'Footnote',
+  'MultimdTable',
   'TaskLists',
   'Alert',
 ] as string[]

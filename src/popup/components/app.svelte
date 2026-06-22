@@ -1,160 +1,72 @@
 <script lang="ts">
   import storage from '@/core/storage'
-  import Warning from './warning.svelte'
-  import Header from './header.svelte'
-  import Radio from '@smui/radio'
-  import Switch from '@smui/switch'
-  import FormField from '@smui/form-field'
-  import Select, { Option } from '@smui/select'
-  import Chip, { Set, Text } from '@smui/chips'
-  import MD_PLUGINS from '@/config/md-plugins'
-  import PAGE_THEMES from '@/config/page-themes'
-  import { getDefaultData, type Data } from '@/core/data'
-  import pkg from '../../../package.json'
   import i18n from '@/config/i18n'
+  import { getDefaultData, type Data } from '@/core/data'
+  import Tabs from './tabs.svelte'
+  import Warning from './warning.svelte'
+  import PanelSettings from './panel-settings.svelte'
+  import PanelAppearance from './panel-appearance.svelte'
+  import PanelPlugins from './panel-plugins.svelte'
+  import PanelAbout from './panel-about.svelte'
 
   let localize = i18n()
-  let homepage = pkg.homepage
+  let data: Data = getDefaultData()
+  let activeTab = 'settings'
   let isAllowViewFile = true
-  let data = getDefaultData()
 
-  // Get if file allowed access
   chrome.extension.isAllowedFileSchemeAccess(
     (isAllow: boolean) => (isAllowViewFile = !!isAllow),
   )
 
   storage.get().then((_data: Data) => {
-    // need an assignment to updata UI
     data = { ...data, ..._data }
   })
 
   $: if (data.language) {
-    updateConfig('language', data.language)
-    changeLocale(data.language)
+    localize = i18n(data.language)
   }
 
-  function updateConfig(key, value) {
+  function update(key: string, value: any) {
+    if (key === 'language') {
+      localize = i18n(value)
+    }
     setTimeout(() => {
       chrome.runtime.sendMessage({ action: 'storage', data: { key, value } })
     }, 0)
   }
-
-  function changeLocale(language) {
-    localize = i18n(language)
-  }
 </script>
 
-<main>
-  <Header {homepage} />
+<main class="mr-app">
+  <Tabs {activeTab} {localize} on:select={e => (activeTab = e.detail)} />
 
-  {#if !isAllowViewFile}
-    <Warning {localize} />
-  {/if}
+  <section class="mr-panel">
+    {#if !isAllowViewFile}
+      <Warning {localize} />
+    {/if}
 
-  <div class="form" disabled={!data.enable}>
-    <div class="form-item inline">
-      <span class="label-item">{localize('label_enable')}:</span>
-      <FormField align="end">
-        <Switch
-          bind:checked={data.enable}
-          color="primary"
-          on:change={() => updateConfig('enable', data.enable)}
-        />
-      </FormField>
-    </div>
-
-    <div class="form-item inline">
-      <span class="label-item">{localize('label_centered')}:</span>
-      <FormField align="end">
-        <Switch
-          disabled={!data.enable}
-          bind:checked={data.centered}
-          color="primary"
-          on:change={() => updateConfig('centered', data.centered)}
-        />
-      </FormField>
-    </div>
-
-    <div class="form-item inline">
-      <span class="label-item">{localize('label_auto-refresh')}:</span>
-      <FormField align="end">
-        <Switch
-          disabled={!data.enable}
-          bind:checked={data.refresh}
-          color="primary"
-          on:change={() => updateConfig('refresh', data.refresh)}
-        />
-      </FormField>
-    </div>
-
-    <div class="form-item">
-      <div class="label-item">{localize('label_md-plugins')}:</div>
-      <Set
-        let:chip
-        bind:selected={data.mdPlugins}
-        chips={MD_PLUGINS}
-        nonInteractive={!data.enable}
-        filter={data.enable}
-      >
-        <Chip
-          {chip}
-          title={chip}
-          on:click={() =>
-            data.enable && updateConfig('mdPlugins', data.mdPlugins)}
-          ><Text>{localize(chip)}</Text></Chip
-        >
-      </Set>
-    </div>
-
-    <div class="form-item">
-      <div class="label-item">{localize('label_theme')}:</div>
-      {#each PAGE_THEMES as mode}
-        <FormField>
-          <span slot="label"> {localize(mode)} </span>
-          <Radio
-            disabled={!data.enable}
-            bind:group={data.pageTheme}
-            bind:value={mode}
-            on:change={() => updateConfig('pageTheme', mode)}
-          />
-        </FormField>
-      {/each}
-    </div>
-
-    <div class="form-item">
-      <div class="label-item">{localize('label_language')}:</div>
-      <FormField style="padding-left: 10px">
-        <Select bind:value={data.language}>
-          {#each i18n.locales as locale}
-            <Option value={locale}>{localize(locale)}</Option>
-          {/each}
-        </Select>
-      </FormField>
-    </div>
-  </div>
+    {#if activeTab === 'settings'}
+      <PanelSettings {data} {localize} {update} />
+    {:else if activeTab === 'appearance'}
+      <PanelAppearance {data} {localize} {update} />
+    {:else if activeTab === 'plugins'}
+      <PanelPlugins {data} {localize} {update} />
+    {:else}
+      <PanelAbout {localize} />
+    {/if}
+  </section>
 </main>
 
 <style>
-  main {
-    overflow: auto;
-    box-sizing: border-box;
-    width: 330px;
-    max-height: 599px;
-    padding: 22px 24px 10px;
-    border: 1px solid #24315870;
-    border-radius: 1px;
-  }
-  .form-item {
-    margin-bottom: 6px;
-  }
-  .form-item.inline {
+  .mr-app {
     display: flex;
-    justify-content: space-between;
-    margin-bottom: 15px;
+    align-items: stretch;
+    min-height: 360px;
+    max-height: 600px;
   }
-  .label-item {
-    font-weight: bolder;
-    font-size: 13px;
-    color: #243158e3;
+  .mr-panel {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    padding: 16px 20px;
   }
 </style>

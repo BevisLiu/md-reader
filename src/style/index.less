@@ -1,6 +1,15 @@
 @import url('./variable.less');
 @side-width: 260px;
 
+body.md-reader.md-reader--resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+body.md-reader.md-reader--resizing .md-reader__side,
+body.md-reader.md-reader--resizing .md-reader__body {
+  transition: none;
+}
+
 body.md-reader {
   margin: 0;
   padding: 0;
@@ -18,34 +27,146 @@ body.md-reader {
 
   .md-reader {
     &__side {
-      overflow: auto;
+      display: flex;
+      flex-direction: column;
       position: fixed;
       top: 0;
       bottom: 0;
       left: 0;
-      width: @side-width;
+      width: var(--md-side-width, @side-width);
       line-height: 1.4;
       font-size: 14px;
-      padding: 22px 0;
       border-right: 1px solid var(--color-side-border);
+
+      // drag handle to resize the panel width
+      .md-reader__side-resizer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 6px;
+        cursor: col-resize;
+        z-index: 2;
+        transition: background 0.15s;
+      }
+      .md-reader__side-resizer:hover {
+        background: var(--color-primary-alpha-10);
+      }
       margin: 0;
-      list-style: none;
       color: var(--color-side);
       background: var(--color-side-bg);
       transition: transform 0.3s, box-shadow 0.5s;
       will-change: transform, box-shadow;
       z-index: 1;
+
+      // top toolbar: tabs + search toggle
+      .md-reader__side-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--color-side-border);
+      }
+      .md-reader__side-tab {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 28px;
+        padding: 5px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        color: var(--color-side);
+        background: transparent;
+        transition: background 0.1s, color 0.1s;
+        svg {
+          width: 100%;
+          height: 100%;
+          fill: currentColor;
+          pointer-events: none;
+        }
+        &:hover {
+          background: var(--color-primary-alpha-10);
+        }
+        &.md-reader__side-tab--active {
+          color: var(--color-primary);
+          background: var(--color-primary-alpha-10);
+        }
+      }
+
+      // search row (hidden until toggled)
+      .md-reader__side-search {
+        flex: none;
+        max-height: 0;
+        overflow: hidden;
+        padding: 0 12px;
+        transition: max-height 0.2s, padding 0.2s;
+      }
+      &.md-reader__side--searching .md-reader__side-search {
+        max-height: 50px;
+        padding: 8px 12px;
+      }
+      .md-reader__side-search-input {
+        width: 100%;
+        padding: 6px 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        outline: none;
+        font-size: 13px;
+        color: var(--color-text-primary);
+        background: var(--color-bg);
+        &:focus {
+          border-color: var(--color-primary);
+        }
+      }
+
+      // scrollable list area
+      .md-reader__side-panel {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 14px 0;
+        .scrollbar();
+      }
+      .md-reader__side-list {
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+        max-width: 100%;
+        list-style: none;
+        display: none;
+      }
+      &.md-reader__side--outline .md-reader__side-outline {
+        display: block;
+      }
+      &.md-reader__side--files .md-reader__side-files {
+        display: block;
+      }
+
+      .md-reader__side-empty {
+        padding: 16px 18px;
+        font-size: 13px;
+        color: var(--color-text-gray);
+        line-height: 1.6;
+      }
+
       li {
-        &.md-reader__side-li--active {
+        &.md-reader__side-li--active,
+        &.md-reader__side-file--active {
           a {
             font-weight: bolder;
             color: var(--color-primary);
           }
         }
+        &.md-reader__side-folded > ul {
+          display: none;
+        }
         a {
           overflow: hidden;
           display: -webkit-box;
-          padding: 0.3em 1.6em 0.3em 0;
+          padding: 0.3em 1.6em 0.3em 1.6em;
           word-break: break-all;
           text-overflow: ellipsis;
           text-decoration: none;
@@ -57,39 +178,61 @@ body.md-reader {
             color: var(--color-primary);
           }
         }
-        &.md-reader__side {
-          .head-indent (@l) {
-            padding-left: 0.618em * (@l - 1) + 1.6em;
-          }
-          &-h1 a {
-            .head-indent(1);
-            font-size: 1.02em;
-            font-weight: bolder;
-          }
-          &-h2 a {
-            .head-indent(2);
-            font-size: 1.01em;
-            font-weight: bolder;
-          }
-          &-h3 a {
-            .head-indent(3);
-          }
-          &-h4 a {
-            .head-indent(4);
-          }
-          &-h5 a {
-            .head-indent(5);
-          }
-          &-h6 a {
-            .head-indent(6);
-          }
+      }
+
+      // outline heading indents
+      .md-reader__side-outline li {
+        .head-indent (@l) {
+          padding-left: 0.618em * (@l - 1) + 1.6em;
+        }
+        &.md-reader__side-h1 a {
+          .head-indent(1);
+          font-size: 1.02em;
+          font-weight: bolder;
+        }
+        &.md-reader__side-h2 a {
+          .head-indent(2);
+          font-size: 1.01em;
+          font-weight: bolder;
+        }
+        &.md-reader__side-h3 a {
+          .head-indent(3);
+        }
+        &.md-reader__side-h4 a {
+          .head-indent(4);
+        }
+        &.md-reader__side-h5 a {
+          .head-indent(5);
+        }
+        &.md-reader__side-h6 a {
+          .head-indent(6);
+        }
+      }
+
+      // file list rows
+      .md-reader__side-files li a {
+        position: relative;
+        display: block;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        padding: 0.4em 1.2em 0.4em 2.6em;
+        -webkit-line-clamp: initial;
+        &::before {
+          content: 'M';
+          position: absolute;
+          left: 1.2em;
+          top: 50%;
+          transform: translateY(-50%);
+          font-size: 0.78em;
+          font-weight: bolder;
+          color: var(--color-primary);
         }
       }
     }
 
     &__body {
       min-height: 100vh;
-      padding-left: @side-width;
+      padding-left: var(--md-side-width, @side-width);
       transition: padding 0.3s;
       .md-reader__markdown-content {
         padding: 30px 70px 40px;
@@ -100,6 +243,29 @@ body.md-reader {
           max-width: 900px;
         }
         .theme(); // markdown theme
+        font-size: var(--md-font-size, 16px);
+        font-family: var(--md-font-family, inherit);
+        // metadata (frontmatter) block
+        .md-reader__metadata {
+          display: grid;
+          grid-template-columns: max-content 1fr;
+          gap: 4px 16px;
+          margin: 0 0 1.6em;
+          padding: 12px 16px;
+          border: 1px solid var(--color-border);
+          border-radius: 6px;
+          background: var(--color-code-bg);
+          font-size: 0.9em;
+          dt {
+            font-weight: bolder;
+            color: var(--color-text-secondary);
+          }
+          dd {
+            margin: 0;
+            color: var(--color-text-primary);
+            word-break: break-word;
+          }
+        }
         h1,
         h2,
         h3,
@@ -324,7 +490,7 @@ body.md-reader {
       position: absolute;
       left: 16px;
       transition: background 0.1s, color 0.1s, transform 0.3s;
-      transform: translateX(@side-width);
+      transform: translateX(var(--md-side-width, @side-width));
     }
     &--go-top {
       position: fixed;
@@ -367,4 +533,10 @@ body.md-reader {
       }
     }
   }
+}
+
+/* Code auto-wrap (independent of theme), applied via html[data-md-reader-code-wrap] */
+html[data-md-reader-code-wrap] body.md-reader pre.hljs-pre code.hljs {
+  white-space: pre-wrap;
+  word-break: break-word;
 }

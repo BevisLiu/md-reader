@@ -1,5 +1,7 @@
 import Ele from '@/core/ele'
 import { rootThemePrefix, type Theme } from '@/config/page-themes'
+import { getFontSizePx, getFontFamilyStack } from '@/config/appearance'
+import type { Data } from '@/core/data'
 
 export const HTML = document.documentElement
 export const HEAD = document.head
@@ -7,6 +9,10 @@ export const BODY = document.body
 export const RAW_SELECTOR = 'pre'
 export const HEADERS = 'h1, h2, h3, h4, h5, h6'
 export const CONTENT_TYPES = ['text/plain', 'text/markdown', 'text/x-markdown']
+
+export const rootCodeSchemePrefix = 'mdReaderCodeScheme'
+export const rootCodeWrapPrefix = 'mdReaderCodeWrap'
+export const MD_FILE_REGEX = /\.(md|mdx|mkd|markdown|txt)$/i
 
 export const darkMediaQuery: MediaQueryList = window.matchMedia(
   '(prefers-color-scheme: dark)',
@@ -35,6 +41,34 @@ export function getHeads(
 
 export function setTheme(themeType: Theme) {
   HTML.dataset[rootThemePrefix] = themeType
+}
+
+/* Apply font-size / font-family / code wrap / code-block scheme to the page. */
+export function applyAppearance(data: Data) {
+  HTML.style.setProperty('--md-font-size', `${getFontSizePx(data.fontSize)}px`)
+  const stack = getFontFamilyStack(data.fontFamily)
+  if (stack) {
+    HTML.style.setProperty('--md-font-family', stack)
+  } else {
+    HTML.style.removeProperty('--md-font-family')
+  }
+  applyCodeScheme(data)
+  applyCodeWrap(!!data.codeWrap)
+}
+
+/* The code-block highlight theme is independent of the page light/dark theme. */
+export function applyCodeScheme(data: Data) {
+  const effective = toTheme(data.pageTheme)
+  const scheme = effective === 'dark' ? data.codeThemeDark : data.codeThemeLight
+  HTML.dataset[rootCodeSchemePrefix] = scheme || effective
+}
+
+export function applyCodeWrap(wrap: boolean) {
+  if (wrap) {
+    HTML.dataset[rootCodeWrapPrefix] = 'true'
+  } else {
+    delete HTML.dataset[rootCodeWrapPrefix]
+  }
 }
 
 export function xhr(
